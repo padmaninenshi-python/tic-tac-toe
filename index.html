@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tic-Tac-Toe Game</title>
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: #fff;
+        }
+
+        .container {
+            text-align: center;
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            padding: 40px;
+            border-radius: 20px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+        }
+
+        h1 {
+            font-size: 3em;
+            margin-bottom: 30px;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.3);
+        }
+
+        .menu {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            max-width: 400px;
+        }
+
+        button {
+            padding: 15px 30px;
+            font-size: 1.2em;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            transition: transform 0.2s, box-shadow 0.2s;
+            font-weight: bold;
+        }
+
+        button:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+        }
+
+        button:active {
+            transform: translateY(0);
+        }
+
+        .input-group {
+            margin: 20px 0;
+        }
+
+        input {
+            padding: 12px 20px;
+            font-size: 1.1em;
+            border: none;
+            border-radius: 10px;
+            width: 100%;
+            margin-top: 10px;
+            text-align: center;
+        }
+
+        .board {
+            display: grid;
+            grid-template-columns: repeat(3, 120px);
+            grid-template-rows: repeat(3, 120px);
+            gap: 10px;
+            margin: 30px auto;
+            justify-content: center;
+        }
+
+        .cell {
+            background: rgba(255, 255, 255, 0.2);
+            border: none;
+            border-radius: 10px;
+            font-size: 3em;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s;
+            color: white;
+        }
+
+        .cell:hover:not(.taken) {
+            background: rgba(255, 255, 255, 0.3);
+            transform: scale(1.05);
+        }
+
+        .cell.taken {
+            cursor: not-allowed;
+        }
+
+        .cell.winning {
+            background: rgba(255, 0, 0, 0.5);
+            animation: pulse 0.5s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.1); }
+        }
+
+        .game-info {
+            margin: 20px 0;
+            font-size: 1.3em;
+            font-weight: bold;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        .game-actions {
+            display: flex;
+            gap: 15px;
+            justify-content: center;
+            margin-top: 20px;
+        }
+
+        .game-actions button {
+            padding: 10px 25px;
+            font-size: 1em;
+        }
+
+        .room-info {
+            background: rgba(255, 255, 255, 0.2);
+            padding: 15px;
+            border-radius: 10px;
+            margin: 20px 0;
+        }
+
+        .room-code {
+            font-size: 2em;
+            font-weight: bold;
+            letter-spacing: 3px;
+            margin: 10px 0;
+        }
+
+        .share-link {
+            word-break: break-all;
+            background: rgba(0, 0, 0, 0.2);
+            padding: 10px;
+            border-radius: 5px;
+            margin-top: 10px;
+            font-size: 0.9em;
+        }
+
+        .back-btn {
+            background: rgba(255, 255, 255, 0.2);
+            margin-top: 20px;
+        }
+
+        #winner-message {
+            font-size: 2em;
+            margin: 20px 0;
+            animation: fadeIn 0.5s;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: scale(0.8); }
+            to { opacity: 1; transform: scale(1); }
+        }
+
+        .waiting {
+            font-size: 1.2em;
+            margin: 20px 0;
+            animation: blink 1.5s infinite;
+        }
+
+        @keyframes blink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎮 Tic-Tac-Toe</h1>
+
+        <!-- Main Menu -->
+        <div id="main-menu" class="menu">
+            <button onclick="showMode('single')">Single Player (vs AI)</button>
+            <button onclick="showMode('multi')">Multiplayer</button>
+        </div>
+
+        <!-- Multiplayer Options -->
+        <div id="multi-menu" class="menu hidden">
+            <button onclick="createRoom()">Create Room</button>
+            <div class="input-group">
+                <input type="text" id="room-code-input" placeholder="Enter Room Code">
+                <button onclick="joinRoom()">Join Room</button>
+            </div>
+            <button class="back-btn" onclick="showMenu()">Back</button>
+        </div>
+
+        <!-- Room Info -->
+        <div id="room-info" class="room-info hidden">
+            <p>Room Code:</p>
+            <div class="room-code" id="room-code-display"></div>
+            <p class="waiting">Waiting for opponent...</p>
+            <div class="share-link" id="share-link"></div>
+        </div>
+
+        <!-- Game Board -->
+        <div id="game-screen" class="hidden">
+            <div class="game-info">
+                <div id="player-info"></div>
+                <div id="turn-info"></div>
+            </div>
+
+            <div class="board" id="board">
+                <button class="cell" onclick="makeMove(0)"></button>
+                <button class="cell" onclick="makeMove(1)"></button>
+                <button class="cell" onclick="makeMove(2)"></button>
+                <button class="cell" onclick="makeMove(3)"></button>
+                <button class="cell" onclick="makeMove(4)"></button>
+                <button class="cell" onclick="makeMove(5)"></button>
+                <button class="cell" onclick="makeMove(6)"></button>
+                <button class="cell" onclick="makeMove(7)"></button>
+                <button class="cell" onclick="makeMove(8)"></button>
+            </div>
+
+            <div id="winner-message"></div>
+
+            <div class="game-actions">
+                <button onclick="restartGame()">Restart</button>
+                <button onclick="quitGame()">Quit</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const socket = io();
+        let gameMode = '';
+        let currentRoom = '';
+        let playerSymbol = '';
+        let gameActive = false;
+
+        function showMenu() {
+            document.getElementById('main-menu').classList.remove('hidden');
+            document.getElementById('multi-menu').classList.add('hidden');
+            document.getElementById('game-screen').classList.add('hidden');
+            document.getElementById('room-info').classList.add('hidden');
+        }
+
+        function showMode(mode) {
+            gameMode = mode;
+            document.getElementById('main-menu').classList.add('hidden');
+            
+            if (mode === 'single') {
+                currentRoom = 'single_' + Date.now();
+                playerSymbol = 'X';
+                startGame();
+            } else {
+                document.getElementById('multi-menu').classList.remove('hidden');
+            }
+        }
+
+        async function createRoom() {
+            const response = await fetch('/create_room', { method: 'POST' });
+            const data = await response.json();
+            currentRoom = data.room_code;
+            
+            document.getElementById('multi-menu').classList.add('hidden');
+            document.getElementById('room-info').classList.remove('hidden');
+            document.getElementById('room-code-display').textContent = currentRoom;
+            
+            const shareLink = window.location.origin + '?room=' + currentRoom;
+            document.getElementById('share-link').textContent = 'Share: ' + shareLink;
+            
+            socket.emit('join', { room: currentRoom, username: 'Player' });
+        }
+
+        function joinRoom() {
+            const roomCode = document.getElementById('room-code-input').value.toUpperCase().trim();
+            if (roomCode) {
+                currentRoom = roomCode;
+                socket.emit('join', { room: currentRoom, username: 'Player' });
+                document.getElementById('multi-menu').classList.add('hidden');
+            }
+        }
+
+        function startGame() {
+            document.getElementById('game-screen').classList.remove('hidden');
+            document.getElementById('room-info').classList.add('hidden');
+            gameActive = true;
+            updateBoard(['', '', '', '', '', '', '', '', '']);
+            
+            if (gameMode === 'single') {
+                document.getElementById('player-info').textContent = 'You: X | AI: O';
+                document.getElementById('turn-info').textContent = 'Your turn!';
+            } else {
+                document.getElementById('player-info').textContent = 'You are: ' + playerSymbol;
+                document.getElementById('turn-info').textContent = "X's turn";
+            }
+            
+            document.getElementById('winner-message').textContent = '';
+        }
+
+        function makeMove(position) {
+            if (!gameActive) return;
+            
+            const cell = document.querySelectorAll('.cell')[position];
+            if (cell.textContent !== '') return;
+            
+            if (gameMode === 'single') {
+                socket.emit('ai_move', { room: currentRoom, position: position });
+            } else {
+                socket.emit('move', { room: currentRoom, position: position });
+            }
+        }
+
+        function updateBoard(board) {
+            const cells = document.querySelectorAll('.cell');
+            cells.forEach((cell, index) => {
+                cell.textContent = board[index];
+                cell.classList.remove('winning');
+                if (board[index] !== '') {
+                    cell.classList.add('taken');
+                } else {
+                    cell.classList.remove('taken');
+                }
+            });
+        }
+
+        function restartGame() {
+            if (gameMode === 'single') {
+                // Reset local game state immediately for single player
+                gameActive = true;
+                updateBoard(['', '', '', '', '', '', '', '', '']);
+                document.getElementById('winner-message').textContent = '';
+                document.getElementById('turn-info').textContent = 'Your turn!';
+                
+                // Also reset on server
+                socket.emit('restart', { room: currentRoom });
+            } else {
+                // For multiplayer, let server handle and sync
+                socket.emit('restart', { room: currentRoom });
+            }
+        }
+
+        function quitGame() {
+            if (gameMode === 'multi') {
+                socket.emit('leave', { room: currentRoom });
+            }
+            gameActive = false;
+            showMenu();
+        }
+
+        // Socket events
+        socket.on('joined', (data) => {
+            playerSymbol = data.symbol;
+            console.log('Joined as player:', playerSymbol, 'Total players:', data.players);
+        });
+
+        socket.on('player_count', (data) => {
+            console.log('Player count updated:', data.count);
+            if (data.count === 2) {
+                document.querySelector('.waiting').textContent = 'Opponent joined! Starting game...';
+            }
+        });
+
+        socket.on('game_start', (data) => {
+            console.log('Game starting!');
+            startGame();
+        });
+
+        socket.on('update', (data) => {
+            updateBoard(data.board);
+            
+            if (gameMode === 'single') {
+                document.getElementById('turn-info').textContent = 'Your turn!';
+            } else {
+                const isMyTurn = data.current_player === playerSymbol;
+                document.getElementById('turn-info').textContent = isMyTurn ? 'Your turn!' : "Opponent's turn";
+            }
+        });
+
+        socket.on('game_over', (data) => {
+            updateBoard(data.board);
+            gameActive = false;
+            
+            let message = '';
+            if (data.winner === 'Draw') {
+                message = "It's a Draw! 🤝";
+            } else if (gameMode === 'single') {
+                message = data.winner === 'X' ? 'You Win! 🎉' : 'AI Wins! 🤖';
+            } else {
+                message = data.winner === playerSymbol ? 'You Win! 🎉' : 'You Lose! 😢';
+            }
+            
+            document.getElementById('winner-message').textContent = message;
+            document.getElementById('turn-info').textContent = '';
+            
+            // Highlight winning line
+            if (data.winning_line.length > 0) {
+                const cells = document.querySelectorAll('.cell');
+                data.winning_line.forEach(index => {
+                    cells[index].classList.add('winning');
+                });
+            }
+        });
+
+        socket.on('restarted', (data) => {
+            gameActive = true;
+            updateBoard(data.board);
+            document.getElementById('winner-message').textContent = '';
+            
+            if (gameMode === 'single') {
+                document.getElementById('turn-info').textContent = 'Your turn!';
+            } else {
+                const isMyTurn = data.current_player === playerSymbol;
+                document.getElementById('turn-info').textContent = isMyTurn ? 'Your turn!' : "Opponent's turn";
+            }
+        });
+
+        socket.on('player_left', (data) => {
+            alert(data.message);
+            quitGame();
+        });
+
+        socket.on('error', (data) => {
+            alert(data.message);
+            showMenu();
+        });
+
+        // Check for room in URL
+        window.onload = () => {
+            const urlParams = new URLSearchParams(window.location.search);
+            const roomParam = urlParams.get('room');
+            if (roomParam) {
+                document.getElementById('room-code-input').value = roomParam;
+                showMode('multi');
+            }
+        };
+    </script>
+</body>
+</html>
